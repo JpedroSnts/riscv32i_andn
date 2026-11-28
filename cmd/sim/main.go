@@ -27,6 +27,8 @@ func main() {
 		"no modo -medir: arquivo com o programa (uma instrução em hexadecimal por linha); o padrão é a soma de vetor")
 	historico := flag.String("historico", desempenho.ArquivoPadrao,
 		"no modo -medir: arquivo do histórico de medições")
+	contra := flag.String("contra", "",
+		"no modo -medir: rótulo da medição com a qual comparar (o padrão é a mais recente do mesmo programa)")
 	repeticoes := flag.Int("repeticoes", 5,
 		"no modo -medir: quantas vezes o programa é executado e medido")
 	flag.Parse()
@@ -38,6 +40,7 @@ func main() {
 			programa:   *programa,
 			historico:  *historico,
 			repeticoes: *repeticoes,
+			contra:     *contra,
 		})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "erro:", err)

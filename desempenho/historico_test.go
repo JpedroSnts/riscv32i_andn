@@ -168,3 +168,46 @@ func TestUltimoDoMesmoPrograma(t *testing.T) {
 		t.Error("um histórico vazio não deveria achar nada")
 	}
 }
+
+// TestDoRotulo confere a busca de uma medição pelo rótulo.
+func TestDoRotulo(t *testing.T) {
+	registro := func(rotulo, programa string, instrucoes, misses int) Registro {
+		return Registro{Rotulo: rotulo, Resultado: Resultado{Programa: programa, Instrucoes: instrucoes, Misses: misses}}
+	}
+	registros := []Registro{
+		registro("base", "soma", 100, 1),
+		registro("base", "alfabeto", 57, 2),
+		registro("otimizada", "soma", 100, 3),
+		registro("base", "soma", 100, 4), // o mesmo rótulo usado de novo
+		registro("base", "soma", 200, 5), // mesmo nome, outro tamanho
+	}
+
+	casos := []struct {
+		nome       string
+		rotulo     string
+		programa   string
+		instrucoes int
+		misses     int // identifica qual registro foi devolvido
+		achou      bool
+	}{
+		{"rótulo repetido: vale o mais recente", "base", "soma", 100, 4, true},
+		{"o mesmo rótulo em outro programa", "base", "alfabeto", 57, 2, true},
+		{"outro rótulo", "otimizada", "soma", 100, 3, true},
+		{"mesmo nome com outro tamanho", "base", "soma", 200, 5, true},
+		{"rótulo que não existe", "nada", "soma", 100, 0, false},
+		{"rótulo existe, mas não para este programa", "otimizada", "alfabeto", 57, 0, false},
+	}
+
+	for _, c := range casos {
+		procurado := Resultado{Programa: c.programa, Instrucoes: c.instrucoes}
+		obtido, achou := DoRotulo(registros, c.rotulo, procurado)
+		if achou != c.achou || obtido.Resultado.Misses != c.misses {
+			t.Errorf("%s: misses %d, achou %v; esperado %d, %v",
+				c.nome, obtido.Resultado.Misses, achou, c.misses, c.achou)
+		}
+	}
+
+	if _, achou := DoRotulo(nil, "base", Resultado{}); achou {
+		t.Error("um histórico vazio não deveria achar nada")
+	}
+}

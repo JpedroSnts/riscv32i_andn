@@ -75,3 +75,16 @@ func UltimoDoMesmoPrograma(registros []Registro, r Resultado) (Registro, bool) {
 	}
 	return Registro{}, false
 }
+
+// DoRotulo devolve o registro mais recente com este rótulo que seja do mesmo programa que r (mesmo nome e mesma quantidade de instruções), e false se não houver. Se o mesmo rótulo foi usado mais de uma vez, vale o mais recente.
+func DoRotulo(registros []Registro, rotulo string, r Resultado) (Registro, bool) {
+	for i := len(registros) - 1; i >= 0; i-- {
+		candidato := registros[i]
+		mesmoPrograma := candidato.Resultado.Programa == r.Programa &&
+			candidato.Resultado.Instrucoes == r.Instrucoes
+		if candidato.Rotulo == rotulo && mesmoPrograma {
+			return candidato, true
+		}
+	}
+	return Registro{}, false
+}

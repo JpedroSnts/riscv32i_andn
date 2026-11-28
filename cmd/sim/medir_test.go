@@ -251,3 +251,77 @@ func TestMedirDesempenhoErros(t *testing.T) {
 	}
 	contem(t, saida.String(), "com 5 repetições")
 }
+
+// TestMedirDesempenhoContraUmRotulo confere que -contra compara com a medição escolhida, e não com a mais recente.
+func TestMedirDesempenhoContraUmRotulo(t *testing.T) {
+	dir := t.TempDir()
+	programa := escreverPrograma(t, dir, programas.Alfabeto)
+	historico := filepath.Join(dir, "historico.json")
+
+	medir := func(rotulo, contra string) string {
+		t.Helper()
+		var saida bytes.Buffer
+		err := medirDesempenho(&saida, opcoesMedicao{
+			rotulo: rotulo, programa: programa, historico: historico, repeticoes: 2, contra: contra,
+		})
+		if err != nil {
+			t.Fatalf("%s: erro inesperado: %v", rotulo, err)
+		}
+		return saida.String()
+	}
+
+	medir("base", "")
+	medir("outra", "")
+
+	// sem -contra: compara com a mais recente
+	contem(t, medir("c1", ""), `("outra"`)
+
+	// com -contra: compara com a escolhida, mesmo havendo outras mais recentes
+	saida := medir("c2", "base")
+	contem(t, saida, `("base"`)
+	naoContem(t, saida, `("c1"`, `("outra"`)
+}
+
+// TestMedirDesempenhoContraRotuloInexistente confere que um rótulo errado dá erro antes de medir, e que o erro mostra os rótulos que existem.
+func TestMedirDesempenhoContraRotuloInexistente(t *testing.T) {
+	dir := t.TempDir()
+	programa := escreverPrograma(t, dir, programas.Alfabeto)
+	historico := filepath.Join(dir, "historico.json")
+
+	// histórico ainda vazio
+	var saida bytes.Buffer
+	err := medirDesempenho(&saida, opcoesMedicao{
+		rotulo: "x", programa: programa, historico: historico, contra: "base",
+	})
+	if err == nil || !strings.Contains(err.Error(), "nenhuma medição") {
+		t.Errorf("histórico vazio: erro = %v, esperado citar \"nenhuma medição\"", err)
+	}
+	naoContem(t, saida.String(), "Medindo")
+
+	// guarda uma medição e usa um rótulo que não existe
+	saida.Reset()
+	err = medirDesempenho(&saida, opcoesMedicao{
+		rotulo: "base", programa: programa, historico: historico, repeticoes: 2,
+	})
+	if err != nil {
+		t.Fatalf("erro inesperado: %v", err)
+	}
+
+	saida.Reset()
+	err = medirDesempenho(&saida, opcoesMedicao{
+		rotulo: "x", programa: programa, historico: historico, contra: "nao existe",
+	})
+	if err == nil {
+		t.Fatal("deveria dar erro para um rótulo que não existe")
+	}
+	if !strings.Contains(err.Error(), `"nao existe"`) || !strings.Contains(err.Error(), `"base"`) {
+		t.Errorf("erro = %q, esperado citar o rótulo pedido e os rótulos guardados", err.Error())
+	}
+	naoContem(t, saida.String(), "Medindo")
+
+	// nada foi acrescentado ao histórico
+	registros, err := desempenho.Carregar(historico)
+	if err != nil || len(registros) != 1 {
+		t.Errorf("histórico = %d registros, %v; esperado 1", len(registros), err)
+	}
+}

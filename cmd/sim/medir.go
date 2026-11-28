@@ -18,6 +18,7 @@ type opcoesMedicao struct {
 	programa   string // arquivo com o programa; vazio = soma de vetor
 	historico  string // arquivo do histórico de medições
 	repeticoes int    // quantas vezes o programa é executado e medido
+	contra     string // rótulo da medição a comparar; vazio = a mais recente do mesmo programa
 }
 
 // medirDesempenho mede um programa, escreve o resultado em saida, guarda a medição no histórico e compara com a anterior do mesmo programa.
@@ -40,6 +41,12 @@ func medirDesempenho(saida io.Writer, o opcoesMedicao) error {
 	if err != nil {
 		return fmt.Errorf("ao ler o histórico: %w", err)
 	}
+	// um rótulo errado também aparece antes de gastar tempo medindo
+	if o.contra != "" {
+		if err := conferirRotulo(registros, o.contra); err != nil {
+			return err
+		}
+	}
 
 	fmt.Fprintf(saida, "Medindo %q com %d repetições...\n", programa.Nome, o.repeticoes)
 	r, err := desempenho.Medir(context.Background(), programa, desempenho.Opcoes{
@@ -58,8 +65,14 @@ func medirDesempenho(saida io.Writer, o opcoesMedicao) error {
 		return errors.New("o programa não terminou como esperado: a medição não foi guardada")
 	}
 
-	// a anterior é buscada antes de guardar a nova, senão ela se compararia consigo mesma
-	anterior, temAnterior := desempenho.UltimoDoMesmoPrograma(registros, r)
+	// a de referência é buscada antes de guardar a nova, senão ela se compararia consigo mesma
+	var referencia desempenho.Registro
+	var temReferencia bool
+	if o.contra != "" {
+		referencia, temReferencia = desempenho.DoRotulo(registros, o.contra, r)
+	} else {
+		referencia, temReferencia = desempenho.UltimoDoMesmoPrograma(registros, r)
+	}
 
 	if err := desempenho.Salvar(o.historico, desempenho.Registro{Rotulo: o.rotulo, Resultado: r}); err != nil {
 		return fmt.Errorf("ao guardar a medição: %w", err)
@@ -70,10 +83,34 @@ func medirDesempenho(saida io.Writer, o opcoesMedicao) error {
 	}
 	fmt.Fprintf(saida, "\nMedição %q guardada em %s\n", o.rotulo, caminho)
 
-	if temAnterior {
-		fmt.Fprint(saida, formatarComparacao(anterior, desempenho.Comparar(anterior.Resultado, r)))
+	switch {
+	case temReferencia:
+		fmt.Fprint(saida, formatarComparacao(referencia, desempenho.Comparar(referencia.Resultado, r)))
+	case o.contra != "":
+		fmt.Fprintf(saida, "\naviso: a medição %q não é deste programa, então não há com o que comparar\n", o.contra)
 	}
 	return nil
+}
+
+// conferirRotulo confere se existe alguma medição com este rótulo. Se não, o erro lista os rótulos guardados, para quem digitou errado achar o certo.
+func conferirRotulo(registros []desempenho.Registro, rotulo string) error {
+	var rotulos []string
+	vistos := map[string]bool{}
+	for _, registro := range registros {
+		if registro.Rotulo == rotulo {
+			return nil
+		}
+		if !vistos[registro.Rotulo] {
+			vistos[registro.Rotulo] = true
+			rotulos = append(rotulos, fmt.Sprintf("%q", registro.Rotulo))
+		}
+	}
+
+	if len(rotulos) == 0 {
+		return fmt.Errorf("-contra %q: o histórico ainda não tem nenhuma medição", rotulo)
+	}
+	return fmt.Errorf("-contra %q: não há medição com esse rótulo; rótulos guardados: %s",
+		rotulo, strings.Join(rotulos, ", "))
 }
 
 // formatarResultado monta o resumo de uma medição.
