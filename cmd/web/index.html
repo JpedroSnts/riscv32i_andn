@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>RISC-V Lab</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="chip">RV</span><div><strong>RISC-V Lab</strong><small>Processador RV32I · ANDN</small></div></div>
+    <div class="status"><span id="led"></span><b id="statusText">PRONTO</b></div>
+  </header>
+  <main>
+    <aside>
+      <section><div class="section-title">PROGRAMA</div>
+        <button class="program active" data-program="alfabeto"><span>01</span><div><b>Alfabeto</b><small>ANDN + LW/SW + VRAM</small></div></button>
+        <button class="program" data-program="soma"><span>02</span><div><b>Soma de vetor</b><small>Desempenho e cache</small></div></button>
+        <button class="program" data-program="interrupcao"><span>03</span><div><b>Interrupção</b><small>Teclado + MRET</small></div></button>
+        <button class="program" data-program="custom"><span>04</span><div><b>Personalizado</b><small>Hexadecimal por linha</small></div></button>
+      </section>
+      <section id="customBox" class="hidden"><div class="section-title">INSTRUÇÕES HEX</div>
+        <textarea id="customCode" spellcheck="false" placeholder="00100073&#10;02000513">00100073</textarea>
+      </section>
+      <section><div class="section-title">EXECUÇÃO</div>
+        <label>Limite de passos <input id="limit" type="number" value="10000" min="1" max="250000"></label>
+        <div class="actions"><button id="run" class="primary">▶ Executar</button><button id="step">Step</button><button id="reset">↺ Reset</button></div>
+        <button id="key" class="key hidden">⌨ Pressionar tecla “i”</button>
+      </section>
+    </aside>
+    <section class="workspace">
+      <div class="metrics">
+        <article><small>PC</small><strong id="pc">0x00000000</strong></article>
+        <article><small>INSTRUÇÕES</small><strong id="steps">0</strong></article>
+        <article><small>CACHE</small><strong><span id="hits">0</span> H / <span id="misses">0</span> M</strong></article>
+        <article><small>ESTADO</small><strong id="cpuState">Parado</strong></article>
+      </div>
+      <div class="grid">
+        <article class="panel screen"><div class="panel-title"><b>VRAM</b><small>40 × 10 · células ASCII</small></div><div id="screen" class="terminal" aria-label="Tela da VRAM"></div></article>
+        <article class="panel registers"><div class="panel-title"><b>REGISTRADORES</b><small>32 × 32 bits</small></div><div id="regs"></div></article>
+      </div>
+      <article class="panel console"><div class="panel-title"><b>CONSOLE</b><small id="bus">Barramento ocioso</small></div><pre id="log">Selecione um programa e execute.</pre></article>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
