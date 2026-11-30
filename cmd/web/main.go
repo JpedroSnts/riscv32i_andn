@@ -22,11 +22,12 @@ import (
 var assets embed.FS
 
 type servidor struct {
-	mu         sync.Mutex
-	sim        *simulador.Simulador
-	nome       string
-	passos     int
-	executando bool
+	mu                   sync.Mutex
+	sim                  *simulador.Simulador
+	nome                 string
+	passos               int
+	executando           bool
+	resultadoSomaExibido bool
 }
 
 type respostaEstado struct {
@@ -152,6 +153,7 @@ func (s *servidor) reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.nome, s.passos = nome, 0
+	s.resultadoSomaExibido = false
 	escreverJSON(w, 200, s.estado(nil))
 }
 
@@ -172,6 +174,9 @@ func (s *servidor) step(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			s.passos++
 		}
+	}
+	if err == nil {
+		err = s.mostrarResultadoSoma()
 	}
 	escreverJSON(w, 200, s.estado(err))
 }
@@ -204,8 +209,9 @@ func (s *servidor) run(w http.ResponseWriter, r *http.Request) {
 	for {
 		s.mu.Lock()
 		if s.sim.CPU.Parou {
+			err := s.mostrarResultadoSoma()
 			s.executando = false
-			resposta := s.estado(nil)
+			resposta := s.estado(err)
 			s.mu.Unlock()
 			escreverJSON(w, 200, resposta)
 			return
@@ -223,6 +229,9 @@ func (s *servidor) run(w http.ResponseWriter, r *http.Request) {
 			s.passos++
 		}
 		if err != nil || s.sim.CPU.Parou {
+			if err == nil {
+				err = s.mostrarResultadoSoma()
+			}
 			s.executando = false
 			resposta := s.estado(err)
 			s.mu.Unlock()
@@ -236,6 +245,27 @@ func (s *servidor) run(w http.ResponseWriter, r *http.Request) {
 			time.Sleep(30 * time.Millisecond)
 		}
 	}
+}
+
+func (s *servidor) mostrarResultadoSoma() error {
+	const nomeSoma = "Soma de vetor / 256 palavras"
+	if s.nome != nomeSoma || !s.sim.CPU.Parou || s.resultadoSomaExibido {
+		return nil
+	}
+
+	resultado := strconv.FormatUint(uint64(s.sim.CPU.Regs[9]), 10)
+	for posicao := len(resultado) - 3; posicao > 0; posicao -= 3 {
+		resultado = resultado[:posicao] + "." + resultado[posicao:]
+	}
+	texto := fmt.Sprintf("Soma: %s", resultado)
+	for coluna, caractere := range texto {
+		endereco := uint32(video.Base + coluna*4)
+		if err := s.sim.Mapa.Write32(endereco, uint32(caractere)); err != nil {
+			return fmt.Errorf("ao exibir o resultado da soma na VRAM: %w", err)
+		}
+	}
+	s.resultadoSomaExibido = true
+	return nil
 }
 
 func (s *servidor) key(w http.ResponseWriter, r *http.Request) {
