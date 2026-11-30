@@ -44,6 +44,7 @@ async function reset(){
 
 document.querySelectorAll('.program').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.program').forEach(x=>x.classList.remove('active'));b.classList.add('active');selected=b.dataset.program;
+  $('#step').textContent=selected==='soma'?'Somar próximo':'Step';
   $('#customBox').classList.toggle('hidden',selected!=='custom');reset();
 });
 $('#reset').onclick=reset;

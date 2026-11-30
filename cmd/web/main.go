@@ -22,12 +22,11 @@ import (
 var assets embed.FS
 
 type servidor struct {
-	mu                   sync.Mutex
-	sim                  *simulador.Simulador
-	nome                 string
-	passos               int
-	executando           bool
-	resultadoSomaExibido bool
+	mu         sync.Mutex
+	sim        *simulador.Simulador
+	nome       string
+	passos     int
+	executando bool
 }
 
 type respostaEstado struct {
@@ -153,7 +152,6 @@ func (s *servidor) reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.nome, s.passos = nome, 0
-	s.resultadoSomaExibido = false
 	escreverJSON(w, 200, s.estado(nil))
 }
 
@@ -170,8 +168,12 @@ func (s *servidor) step(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	if !s.sim.CPU.Parou {
-		err = s.sim.CPU.Step()
-		if err == nil {
+		if s.nome == "Soma de vetor / 256 palavras" {
+			err = s.avancarProximaSoma()
+		} else {
+			err = s.sim.CPU.Step()
+		}
+		if err == nil && s.nome != "Soma de vetor / 256 palavras" {
 			s.passos++
 		}
 	}
@@ -249,7 +251,7 @@ func (s *servidor) run(w http.ResponseWriter, r *http.Request) {
 
 func (s *servidor) mostrarResultadoSoma() error {
 	const nomeSoma = "Soma de vetor / 256 palavras"
-	if s.nome != nomeSoma || !s.sim.CPU.Parou || s.resultadoSomaExibido {
+	if s.nome != nomeSoma {
 		return nil
 	}
 
@@ -264,7 +266,22 @@ func (s *servidor) mostrarResultadoSoma() error {
 			return fmt.Errorf("ao exibir o resultado da soma na VRAM: %w", err)
 		}
 	}
-	s.resultadoSomaExibido = true
+	return nil
+}
+
+func (s *servidor) avancarProximaSoma() error {
+	const nomeSoma = "Soma de vetor / 256 palavras"
+	if s.nome != nomeSoma {
+		return fmt.Errorf("o programa carregado não é a soma de vetor")
+	}
+
+	somaAnterior := s.sim.CPU.Regs[9]
+	for !s.sim.CPU.Parou && s.sim.CPU.Regs[9] == somaAnterior {
+		if err := s.sim.CPU.Step(); err != nil {
+			return err
+		}
+		s.passos++
+	}
 	return nil
 }
 
