@@ -171,10 +171,7 @@ func (s *servidor) step(w http.ResponseWriter, r *http.Request) {
 		if s.nome == "Soma de vetor / 256 palavras" {
 			err = s.avancarProximaSoma()
 		} else {
-			err = s.sim.CPU.Step()
-		}
-		if err == nil && s.nome != "Soma de vetor / 256 palavras" {
-			s.passos++
+			err = s.executarProximaInstrucao()
 		}
 	}
 	if err == nil {
@@ -226,10 +223,7 @@ func (s *servidor) run(w http.ResponseWriter, r *http.Request) {
 			escreverJSON(w, 200, resposta)
 			return
 		}
-		err := s.sim.CPU.Step()
-		if err == nil {
-			s.passos++
-		}
+		err := s.executarProximaInstrucao()
 		if err != nil || s.sim.CPU.Parou {
 			if err == nil {
 				err = s.mostrarResultadoSoma()
@@ -281,6 +275,67 @@ func (s *servidor) avancarProximaSoma() error {
 			return err
 		}
 		s.passos++
+	}
+	return nil
+}
+
+func (s *servidor) executarProximaInstrucao() error {
+	var mensagem string
+	if s.nome == "Programa personalizado" {
+		inst, err := s.sim.Mapa.Read32(s.sim.CPU.PC)
+		if err != nil {
+			return err
+		}
+		mensagem = descreverADDI(inst, s.sim.CPU.Regs)
+	}
+
+	if err := s.sim.CPU.Step(); err != nil {
+		return err
+	}
+	s.passos++
+	if mensagem != "" {
+		if err := escreverLinhaVRAM(s.sim, mensagem); err != nil {
+			return fmt.Errorf("ao exibir a instrução personalizada: %w", err)
+		}
+	}
+	return nil
+}
+
+func descreverADDI(inst uint32, registradores [32]uint32) string {
+	if inst&0x7F != 0x13 || (inst>>12)&0x7 != 0 {
+		return ""
+	}
+
+	rd := (inst >> 7) & 0x1F
+	rs1 := (inst >> 15) & 0x1F
+	imediato := int32(inst) >> 20
+	resultado := uint32(int64(registradores[rs1]) + int64(imediato))
+	if rs1 == 0 {
+		switch {
+		case imediato > 0:
+			return fmt.Sprintf("Adicionado %d ao registrador x%d", imediato, rd)
+		case imediato < 0:
+			return fmt.Sprintf("Subtraido %d do registrador x%d", -imediato, rd)
+		default:
+			return fmt.Sprintf("Registrador x%d definido como 0", rd)
+		}
+	}
+	return fmt.Sprintf("x%d (%d) + (%d) = x%d (%d)", rs1, registradores[rs1], imediato, rd, resultado)
+}
+
+func escreverLinhaVRAM(sim *simulador.Simulador, texto string) error {
+	if len(texto) > video.Colunas {
+		texto = texto[:video.Colunas]
+	}
+	for coluna := 0; coluna < video.Colunas; coluna++ {
+		caractere := byte(' ')
+		if coluna < len(texto) {
+			caractere = texto[coluna]
+		}
+		endereco := uint32(video.Base + coluna*4)
+		if err := sim.Mapa.Write32(endereco, uint32(caractere)); err != nil {
+			return err
+		}
 	}
 	return nil
 }
