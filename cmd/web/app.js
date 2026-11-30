@@ -12,8 +12,8 @@ function render(d){
   $('#pc').textContent=hex(d.pc||0); $('#steps').textContent=d.passos||0;
   $('#hits').textContent=d.cacheHits||0; $('#misses').textContent=d.cacheMisses||0;
   renderTerminal(d.tela||''); $('#bus').textContent=d.linhaBarramento||'Barramento ocioso';
-  $('#cpuState').textContent=d.parou?'EBREAK':(d.emTratamento?'Rotina ISR':'Em execução');
-  $('#statusText').textContent=d.erro?'ERRO':(d.parou?'HALT':'PRONTO');
+  $('#cpuState').textContent=d.parou?'EBREAK':(d.emTratamento?'Rotina ISR':(d.executando?'Em execução':'Parado'));
+  $('#statusText').textContent=d.erro?'ERRO':(d.parou?'HALT':(d.executando?'EXECUTANDO':'PRONTO'));
   $('#led').style.background=d.erro?'#ff6b35':(d.parou?'#f6c453':'#69dfb2');
   $('#key').classList.toggle('hidden',selected!=='interrupcao');
   const regs=d.registradores||[]; const box=$('#regs'); box.innerHTML='';
@@ -48,6 +48,17 @@ document.querySelectorAll('.program').forEach(b=>b.onclick=()=>{
 });
 $('#reset').onclick=reset;
 $('#step').onclick=async()=>{try{render(await api('/api/step'));}catch(e){$('#log').textContent=e.message}};
-$('#run').onclick=async()=>{try{$('#run').classList.add('busy');render(await api('/api/run',{limite:+$('#limit').value||10000}))}catch(e){$('#log').textContent=e.message}finally{$('#run').classList.remove('busy')}};
+$('#run').onclick=async()=>{
+  const controls=[...document.querySelectorAll('.program,#step,#reset,#run')];
+  try{
+    controls.forEach(button=>button.disabled=true);
+    $('#run').classList.add('busy');
+    render(await api('/api/run',{limite:+$('#limit').value||10000}));
+  }catch(e){$('#log').textContent=e.message}
+  finally{
+    controls.forEach(button=>button.disabled=false);
+    $('#run').classList.remove('busy');
+  }
+};
 $('#key').onclick=async()=>{try{render(await api('/api/key'));$('#log').textContent='Tecla i enviada ao periférico.'}catch(e){$('#log').textContent=e.message}};
 reset();

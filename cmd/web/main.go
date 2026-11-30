@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"riscv/cpu"
 	"riscv/programas"
@@ -21,10 +22,11 @@ import (
 var assets embed.FS
 
 type servidor struct {
-	mu     sync.Mutex
-	sim    *simulador.Simulador
-	nome   string
-	passos int
+	mu         sync.Mutex
+	sim        *simulador.Simulador
+	nome       string
+	passos     int
+	executando bool
 }
 
 type respostaEstado struct {
@@ -34,6 +36,7 @@ type respostaEstado struct {
 	EmTratamento    bool       `json:"emTratamento"`
 	PCSalvo         uint32     `json:"pcSalvo"`
 	Passos          int        `json:"passos"`
+	Executando      bool       `json:"executando"`
 	Registradores   [32]uint32 `json:"registradores"`
 	CacheHits       int        `json:"cacheHits"`
 	CacheMisses     int        `json:"cacheMisses"`
@@ -107,7 +110,7 @@ func (s *servidor) estado(errExec error) respostaEstado {
 	r := respostaEstado{
 		Programa: s.nome, PC: s.sim.CPU.PC, Parou: s.sim.CPU.Parou,
 		EmTratamento: s.sim.CPU.EmTratamento, PCSalvo: s.sim.CPU.PCSalvo,
-		Passos: s.passos, Registradores: s.sim.CPU.Regs,
+		Passos: s.passos, Executando: s.executando, Registradores: s.sim.CPU.Regs,
 		CacheHits: s.sim.Cache.Hits, CacheMisses: s.sim.Cache.Misses,
 		Tela: tela, LinhaBarramento: linha,
 	}
@@ -139,6 +142,10 @@ func (s *servidor) reset(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.executando {
+		escreverJSON(w, http.StatusConflict, map[string]string{"erro": "A execução está em andamento"})
+		return
+	}
 	s.sim, err = novoSimulador(entrada.Programa, programa)
 	if err != nil {
 		escreverJSON(w, 500, map[string]string{"erro": err.Error()})
@@ -151,6 +158,10 @@ func (s *servidor) reset(w http.ResponseWriter, r *http.Request) {
 func (s *servidor) step(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.executando {
+		escreverJSON(w, http.StatusConflict, map[string]string{"erro": "A execução está em andamento"})
+		return
+	}
 	if s.sim == nil {
 		escreverJSON(w, 409, map[string]string{"erro": "Nenhum programa carregado"})
 		return
@@ -177,23 +188,54 @@ func (s *servidor) run(w http.ResponseWriter, r *http.Request) {
 		entrada.Limite = 250000
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.sim == nil {
+		s.mu.Unlock()
 		escreverJSON(w, 409, map[string]string{"erro": "Nenhum programa carregado"})
 		return
 	}
-	var err error
-	for !s.sim.CPU.Parou && s.passos < entrada.Limite {
-		err = s.sim.CPU.Step()
-		if err != nil {
-			break
+	if s.executando {
+		s.mu.Unlock()
+		escreverJSON(w, http.StatusConflict, map[string]string{"erro": "O programa já está em execução"})
+		return
+	}
+	s.executando = true
+	s.mu.Unlock()
+
+	for {
+		s.mu.Lock()
+		if s.sim.CPU.Parou {
+			s.executando = false
+			resposta := s.estado(nil)
+			s.mu.Unlock()
+			escreverJSON(w, 200, resposta)
+			return
 		}
-		s.passos++
+		if s.passos >= entrada.Limite {
+			err := fmt.Errorf("limite de %d instruções atingido", entrada.Limite)
+			s.executando = false
+			resposta := s.estado(err)
+			s.mu.Unlock()
+			escreverJSON(w, 200, resposta)
+			return
+		}
+		err := s.sim.CPU.Step()
+		if err == nil {
+			s.passos++
+		}
+		if err != nil || s.sim.CPU.Parou {
+			s.executando = false
+			resposta := s.estado(err)
+			s.mu.Unlock()
+			escreverJSON(w, 200, resposta)
+			return
+		}
+		pausar := s.nome == "Interrupção por teclado"
+		s.mu.Unlock()
+
+		if pausar {
+			time.Sleep(30 * time.Millisecond)
+		}
 	}
-	if err == nil && !s.sim.CPU.Parou && s.passos >= entrada.Limite {
-		err = fmt.Errorf("limite de %d instruções atingido", entrada.Limite)
-	}
-	escreverJSON(w, 200, s.estado(err))
 }
 
 func (s *servidor) key(w http.ResponseWriter, r *http.Request) {
